@@ -75827,3 +75827,9 @@ inhotel-io/govisit-toolkit skills/govisit-get-statistics
 inhotel-io/govisit-toolkit skills/govisit-list-category-places
 inhotel-io/govisit-toolkit skills/govisit-list-collection-places
 inhotel-io/govisit-toolkit skills/govisit-list-destination-activities
+inhotel-io/govisit-toolkit skills/govisit-list-destination-categories
+inhotel-io/govisit-toolkit skills/govisit-list-destination-highlights
+inhotel-io/govisit-toolkit skills/govisit-list-destination-places
+inhotel-io/govisit-toolkit skills/govisit-list-related-places
+inhotel-io/govisit-toolkit skills/govisit-search-blog-posts
+inhotel-io/govisit-toolkit skills/govisit-search-documentation
