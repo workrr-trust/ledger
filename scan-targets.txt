@@ -75833,3 +75833,4 @@ inhotel-io/govisit-toolkit skills/govisit-list-destination-places
 inhotel-io/govisit-toolkit skills/govisit-list-related-places
 inhotel-io/govisit-toolkit skills/govisit-search-blog-posts
 inhotel-io/govisit-toolkit skills/govisit-search-documentation
+aistudio12/socialmediascraper-skills .

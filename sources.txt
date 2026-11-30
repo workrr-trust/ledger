@@ -11,3 +11,4 @@ InkRoom-AI/inkroom-client
 email-marketing-skills-hub/email-marketing-skills
 moonlitnayeem/fairvalid-ai
 inhotel-io/govisit-toolkit
+aistudio12/socialmediascraper-skills
