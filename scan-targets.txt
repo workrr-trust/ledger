@@ -75809,3 +75809,6 @@ email-marketing-skills-hub/email-marketing-skills .
 moonlitnayeem/fairvalid-ai skills/email-verification
 inhotel-io/govisit-toolkit skills/govisit-search-places
 inhotel-io/govisit-toolkit skills/govisit-get-policies
+inhotel-io/govisit-toolkit skills/govisit-search-availability
+inhotel-io/govisit-toolkit skills/govisit-search-destinations
+inhotel-io/govisit-toolkit skills/govisit-get-documentation-page
