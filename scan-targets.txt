@@ -75812,3 +75812,8 @@ inhotel-io/govisit-toolkit skills/govisit-get-policies
 inhotel-io/govisit-toolkit skills/govisit-search-availability
 inhotel-io/govisit-toolkit skills/govisit-search-destinations
 inhotel-io/govisit-toolkit skills/govisit-get-documentation-page
+inhotel-io/govisit-toolkit skills/govisit-get-blog-post
+inhotel-io/govisit-toolkit skills/govisit-get-category-overview
+inhotel-io/govisit-toolkit skills/govisit-get-category-section
+inhotel-io/govisit-toolkit skills/govisit-get-collection-overview
+inhotel-io/govisit-toolkit skills/govisit-get-collection-section
