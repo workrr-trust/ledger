@@ -75819,3 +75819,11 @@ inhotel-io/govisit-toolkit skills/govisit-get-collection-overview
 inhotel-io/govisit-toolkit skills/govisit-get-collection-section
 inhotel-io/govisit-toolkit skills/govisit-get-destination-overview
 inhotel-io/govisit-toolkit skills/govisit-get-destination-section
+inhotel-io/govisit-toolkit skills/govisit-get-page-faq
+inhotel-io/govisit-toolkit skills/govisit-get-place-overview
+inhotel-io/govisit-toolkit skills/govisit-get-place-section
+inhotel-io/govisit-toolkit skills/govisit-get-place-visit-facts
+inhotel-io/govisit-toolkit skills/govisit-get-statistics
+inhotel-io/govisit-toolkit skills/govisit-list-category-places
+inhotel-io/govisit-toolkit skills/govisit-list-collection-places
+inhotel-io/govisit-toolkit skills/govisit-list-destination-activities
