@@ -13,6 +13,11 @@
 #      identity-watch (CT log)          success in the last 90 min
 #      GitLab mirror                    head commit no older than 12 h
 #      GitLab witness pipeline          success in the last 12 h
+#      ingest (new records)             a certificate or finding committed in the last 48 h
+# 3. Trust policy. trust-api.workrr.ai/v1/policy must name the newest certify release
+#    (scan.yml at its tag) within 2 h of the release. Verifiers prefer that online policy
+#    to their built-in one, so a release whose signed policy was never uploaded has its
+#    own scans and certificates rejected at ingest (v0.1.13, 2026-11-10 → 2026-12-01).
 #
 # Any failure opens one `canary` issue (if none is open); a clean run closes it.
 name: canary
@@ -144,6 +149,26 @@ jobs:
           gl=https://gitlab.com/api/v4/projects/workrr-trust%2Fledger
           remote "GitLab mirror head" "$gl/repository/branches/main" .commit.committed_date 720
           remote "GitLab witness pipeline" "$gl/pipelines?status=success&per_page=1" '.[0].updated_at // empty' 720
+          check "ingest (new records)" "$(gh api "repos/$GITHUB_REPOSITORY/commits?path=certificates&per_page=1" --jq '.[0].commit.committer.date // empty')" 2880
+          exit $fail
+      - name: Check the served trust policy names the newest certify release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail=0
+          note() { echo "$*" | tee -a "$RUNNER_TEMP/problems.txt"; fail=1; }
+          read -r tag published < <(gh api repos/workrr-trust/certify/releases/latest --jq '"\(.tag_name) \(.published_at)"')
+          mins=$(( ($(date -u +%s) - $(date -u -d "$published" +%s)) / 60 ))
+          if ! payload=$(curl -fsS --retry 4 --retry-all-errors --retry-delay 15 --max-time 30 https://trust-api.workrr.ai/v1/policy | jq -r .payload | base64 -d); then
+            note "FAIL  trust-api.workrr.ai/v1/policy could not be read"
+          elif jq -e --arg tag "$tag" '[.signers[].subjectAlternativeName | select(endswith("scan\\.yml@refs/tags/" + ($tag | gsub("\\."; "\\.")) + "$"))] | length > 0' <<<"$payload" >/dev/null; then
+            echo "ok    served policy (sequence $(jq .sequence <<<"$payload")) names scan.yml@$tag"
+          elif [ "$mins" -lt 120 ]; then
+            echo "::warning::served policy does not name $tag yet (released $mins min ago)"
+          else
+            note "FAIL  served policy does not name the newest release $tag (released $mins min ago): its scans and certificates are rejected at ingest. Upload the $tag trust-policy run's signed-policy.json (certify docs/trust-api.md)"
+          fi
           exit $fail
       - name: Open or update the canary issue
         if: failure()
