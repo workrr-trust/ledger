@@ -4,6 +4,8 @@
 # Seeded 2026-10-28 from workrr's October scan of public agent artifacts, most
 # starred repos first. Add targets at https://skills.workrr.ai (checked and appended by
 # .github/workflows/add-targets.yml) or by pull request; there is no opt-out list.
+# .github/workflows/find-targets.yml also adds new public skills hourly (skills.sh's
+# sitemap, GitHub search, new SKILL.md folders in watched repos).
 morluto/rea .
 morluto/rea website
 anthropics/skills skills/academy-guide
