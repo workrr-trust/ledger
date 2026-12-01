@@ -10,7 +10,8 @@
 //      pushed in the last SINCE_DAYS days, most starred first.
 //   3. Repos we already watch that were pushed in the last SINCE_DAYS days: skill
 //      folders added since they were first listed.
-// Every folder holding a SKILL.md becomes a target (the repo root is "."), skipping
+// Only notable repos are added: owned by a major vendor (VENDORS) or with at least
+// MIN_STARS stars. Every folder holding a SKILL.md in such a repo becomes a target (the repo root is "."), skipping
 // vendored trees. Lines already in scan-targets.txt (case-insensitive repo) are skipped.
 // Writes new "owner/repo path" lines to <out-file>; prints a summary.
 //
@@ -19,7 +20,7 @@
 //
 // Env: GH_TOKEN; MAX_TREES (default 150) repos to read, a third kept for watched repos;
 // MAX_NEW (default 5000) targets to add; SINCE_DAYS (default 2) search window;
-// PER_REPO (default 300) folders per repo; STATE_IN, STATE_OUT.
+// PER_REPO (default 300) folders per repo; MIN_STARS (default 1000); STATE_IN, STATE_OUT.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const out = process.argv[2];
@@ -30,6 +31,21 @@ const MAX_TREES = +(process.env.MAX_TREES || 150);
 const MAX_NEW = +(process.env.MAX_NEW || 5000);
 const SINCE_DAYS = +(process.env.SINCE_DAYS || 2);
 const PER_REPO = +(process.env.PER_REPO || 300);
+const MIN_STARS = +(process.env.MIN_STARS || 1000);
+// Organizations whose public skills are listed whatever their star count.
+const VENDORS = new Set([
+  "anthropics", "openai", "microsoft", "azure", "azure-samples", "google", "google-gemini", "googleapis",
+  "googlecloudplatform", "aws", "awslabs", "aws-samples", "vercel", "vercel-labs", "cloudflare", "github",
+  "nvidia", "nvidia-ai-blueprints", "stripe", "supabase", "mongodb", "elastic", "hashicorp", "datadog",
+  "getsentry", "figma", "shopify", "salesforce", "atlassian", "makenotion", "linear", "huggingface",
+  "langchain-ai", "meta-llama", "facebook", "apple", "ibm", "oracle", "redhat", "docker", "kubernetes",
+  "mistralai", "cohere-ai", "pinecone-io", "neondatabase", "prisma", "netlify", "twilio", "slackapi",
+  "zapier", "kotlin", "jetbrains", "sourcegraph", "snyk", "trailofbits", "grafana", "posthog", "postmanlabs",
+  "auth0", "okta", "paypal", "square", "airbnb", "uber", "spotify", "netflix", "intel", "amd", "databricks",
+  "snowflakedb", "confluentinc", "redis", "temporalio", "dagger", "replicate", "modal-labs", "expo",
+  "flutter", "dart-lang", "rust-lang", "golang", "python", "nodejs", "denoland", "oven-sh", "microsoftdocs",
+]);
+const notable = (m) => VENDORS.has(m.nameWithOwner.split("/")[0].toLowerCase()) || m.stargazerCount >= MIN_STARS;
 const UA = "workrr-trust-ledger (+https://github.com/workrr-trust/ledger)";
 const since = new Date(Date.now() - SINCE_DAYS * 86400e3).toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,13 +76,14 @@ async function gh(path, init = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     calls++;
     const r = await fetch(`https://api.github.com${path}`, {
+      signal: AbortSignal.timeout(60e3),
       ...init,
       headers: { authorization: `Bearer ${TOKEN}`, accept: "application/vnd.github+json", "user-agent": UA, ...(init.headers || {}) },
     });
     if (r.status === 403 || r.status === 429) {
       const reset = +(r.headers.get("x-ratelimit-reset") || 0) * 1000;
       const wait = Math.min(Math.max(reset - Date.now(), 0) + 1000, 120e3) || 60e3;
-      console.error(`rate limited on ${path}; waiting ${Math.round(wait / 1000)} s`);
+      console.error(`rate limited (${r.status}) on ${path.slice(0, 80)}; waiting ${Math.round(wait / 1000)} s`);
       await sleep(wait);
       continue;
     }
@@ -101,7 +118,7 @@ async function repoMeta(names) {
 // --- 1. skills.sh sitemap
 async function skillsShRepos() {
   const get = async (u) => {
-    const r = await fetch(u, { headers: { "user-agent": UA } });
+    const r = await fetch(u, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(60e3) });
     return r.ok ? r.text() : "";
   };
   const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -126,7 +143,12 @@ const SEARCHES = [
 ];
 async function searchRepos() {
   const found = new Map(); // lowercase -> stars
-  for (const q of SEARCHES) {
+  const queries = [
+    ...SEARCHES.map((q) => `${q.replace(/ stars:>=\d+/, "")} stars:>=${MIN_STARS}`),
+    ...[...VENDORS].map((o) => `org:${o} skill`), // vendor repos about skills, any stars
+  ];
+  console.error(`search: ${queries.length} queries`);
+  for (const q of queries) {
     for (let page = 1; page <= 10; page++) {
       const r = await gh(`/search/repositories?q=${encodeURIComponent(`${q} pushed:>=${since} fork:false`)}&sort=stars&order=desc&per_page=100&page=${page}`);
       await sleep(2200);
@@ -136,6 +158,7 @@ async function searchRepos() {
       if (items.length < 100) break;
     }
   }
+  console.error(`search: done, ${found.size} repos`);
   return found;
 }
 
@@ -174,13 +197,14 @@ const pushed = await pushedKnown().catch((e) => (console.error(`pushed: ${e.mess
 console.log(`skills.sh: ${sh.size} repos listed, ${shNew.length} not watched yet`);
 console.log(`GitHub search (pushed since ${since}): ${searched.size} repos, ${searchNew.length} not watched yet`);
 console.log(`watched repos pushed since ${since}: ${pushed.length}`);
+console.log(`listing only vendor repos (${VENDORS.size} orgs) or repos with ${MIN_STARS}+ stars`);
 
 // New repos first (skills.sh, then search by stars); a third of the reads is kept for
 // watched repos that changed. A new repo read before is skipped unless pushed since.
 const seen = new Set();
 const fresh = [...shNew.map((k) => [k, "skills.sh"]), ...searchNew.map((k) => [k, "search"])].filter(([k]) => !seen.has(k) && seen.add(k));
 const freshMeta = await repoMeta(fresh.map(([k]) => k).slice(0, MAX_TREES * 20));
-const freshDue = fresh.filter(([k]) => { const m = freshMeta.get(k); return m && !m.isFork && (!checked.has(k) || m.pushedAt > checked.get(k)); });
+const freshDue = fresh.filter(([k]) => { const m = freshMeta.get(k); return m && !m.isFork && notable(m) && (!checked.has(k) || m.pushedAt > checked.get(k)); });
 const pushedQ = pushed.filter((k) => !seen.has(k)).map((k) => [k, "pushed"]);
 const forPushed = Math.min(pushedQ.length, Math.ceil(MAX_TREES / 3));
 const order = [...freshDue.slice(0, MAX_TREES - forPushed), ...pushedQ.slice(0, forPushed)];
@@ -192,7 +216,7 @@ let read = 0;
 for (const [k, src] of order) {
   if (lines.length >= MAX_NEW) break;
   const m = meta.get(k);
-  if (!m || m.isFork) continue;
+  if (!m || m.isFork || !notable(m)) continue;
   const dirs = await skillFolders(m);
   read++;
   checked.set(k, new Date().toISOString());
