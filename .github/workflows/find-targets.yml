@@ -113,11 +113,13 @@ jobs:
           set -euo pipefail
           # Re-check against the tip: another writer may have added the same line.
           sed -e 's/#.*//' scan-targets.txt | awk 'NF == 2 {print tolower($1) " " $2}' >"$RUNNER_TEMP/listed.txt"
+          sed -n 's/^#![[:space:]]*exclude[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' scan-targets.txt | tr '[:upper:]' '[:lower:]' >"$RUNNER_TEMP/excluded.txt"
           n=0
           while read -r repo path; do
             [[ $repo =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$ ]] || continue
             [[ $path == . || ( $path =~ ^[A-Za-z0-9._@+/-]{1,255}$ && $path != /* && /$path/ != */../* ) ]] || continue
             grep -qxF "$(tr '[:upper:]' '[:lower:]' <<<"$repo") $path" "$RUNNER_TEMP/listed.txt" && continue
+            grep -qxF "$(tr '[:upper:]' '[:lower:]' <<<"$repo")" "$RUNNER_TEMP/excluded.txt" && continue
             echo "$repo $path" >>scan-targets.txt; n=$((n + 1))
           done <"$RUNNER_TEMP/out/new-targets.txt"
           [ "$n" -gt 0 ] || { echo "Nothing new."; exit 0; }

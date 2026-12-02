@@ -8,11 +8,13 @@
 # sitemap, GitHub search, new SKILL.md folders in watched repos).
 # Only notable repos are listed: a major vendor's, or 1,000+ GitHub stars (pruned
 # 2026-12-01 from 77,542 targets); submitted ones stay.
+# Excluded repos: a "#! exclude owner/repo  reason" line keeps a repo out of this list.
+# find-targets and add-targets both skip it. For repos that aren't agent-skill projects
+# (an application that only ships a skill for its own tooling), not an opt-out.
+#! exclude morluto/rea  reverse-engineering application (disassembles apps); not a skills repo
 # Added 2026-10-28: skills listed on skills.sh (its public sitemap), each resolved to its
 # own folder in the source repo. Only the repo and path are taken; the skills are scanned
 # from GitHub like every other target.
-morluto/rea .
-morluto/rea website
 anthropics/skills skills/academy-guide
 anthropics/skills skills/algorithmic-art
 anthropics/skills skills/brand-guidelines
@@ -10666,11 +10668,6 @@ saadeghi/daisyui skills/daisyui
 heroui-inc/heroui skills/heroui-native
 heroui-inc/heroui skills/heroui-migration
 heroui-inc/heroui skills/heroui-react
-morluto/rea .agents/skills/reverse-engineer-anything
-morluto/rea .agents/skills/rea-ci-tests-audit
-morluto/rea .agents/skills/rea-changelog-update
-morluto/rea .agents/skills/rea-analysis-optimization
-morluto/rea .agents/skills/rea-tool-design
 czlonkowski/n8n-skills skills/n8n-mcp-tools-expert
 czlonkowski/n8n-skills skills/n8n-code-javascript
 czlonkowski/n8n-skills skills/n8n-code-python
@@ -16052,8 +16049,6 @@ OpenMontageInc/OpenMontage .claude/skills/video_toolkit
 OpenMontageInc/OpenMontage .claude/skills/visual-style
 OpenMontageInc/OpenMontage .claude/skills/web-design-guidelines
 felipebasurto/unslop-ui skills/unslop-ui
-morluto/rea .agents/skills/rea-bug-fix
-morluto/rea .cursor-plugin/skills/reverse-engineer-anything
 career-ops-hq/career-ops .agents/skills/career-ops
 career-ops-hq/career-ops .antigravitycli/skills/career-ops
 career-ops-hq/career-ops .claude/skills/career-ops

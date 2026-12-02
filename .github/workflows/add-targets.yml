@@ -57,6 +57,7 @@ jobs:
           jq -e 'type == "array" and length <= 50' <<<"$TARGETS" >/dev/null || { echo "::error::targets must be a JSON array of at most 50"; exit 1; }
           # Existing lines, lowercased, so a case variant isn't added twice.
           sed -e 's/#.*//' scan-targets.txt | awk 'NF == 2 {print tolower($1) " " $2}' >"$RUNNER_TEMP/listed.txt"
+          sed -n 's/^#![[:space:]]*exclude[[:space:]]\{1,\}\([^[:space:]]*\).*/\1/p' scan-targets.txt | tr '[:upper:]' '[:lower:]' >"$RUNNER_TEMP/excluded.txt"
           sed -e 's/#.*//' -e 's/[[:space:]]//g' sources.txt | awk 'NF {print tolower($0)}' >"$RUNNER_TEMP/sources.txt"
           result() { jq -nc --arg s "$1" --arg r "$2" --arg p "$3" --arg st "$4" --arg why "$5" \
             '{submission: $s, repository: $r, path: $p, status: $st, reason: $why}' >>"$out/results.jsonl"; }
@@ -74,6 +75,9 @@ jobs:
             repo=$(jq -r .full_name <<<"$meta"); branch=$(jq -r .default_branch <<<"$meta")
             if [ "$path" != . ] && ! gh api "repos/$repo/contents/$path?ref=$branch" --silent 2>/dev/null; then
               result "$sub" "$repo" "$path" rejected "no such path on the default branch ($branch)"; continue
+            fi
+            if grep -qxF "$(tr '[:upper:]' '[:lower:]' <<<"$repo")" "$RUNNER_TEMP/excluded.txt"; then
+              result "$sub" "$repo" "$path" rejected "not an agent-skills repository (excluded in scan-targets.txt)"; continue
             fi
             key="$(tr '[:upper:]' '[:lower:]' <<<"$repo") $path"
             if grep -qxF "$key" "$RUNNER_TEMP/listed.txt"; then result "$sub" "$repo" "$path" exists ""; continue; fi

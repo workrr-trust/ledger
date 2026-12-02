@@ -62,7 +62,10 @@ if (STATE_IN && existsSync(STATE_IN)) {
 
 // --- what we watch already
 const known = new Map(); // repo lowercase -> Set(path)
+const excluded = new Set(); // "#! exclude owner/repo  reason" lines: never added
 for (const line of readFileSync("scan-targets.txt", "utf8").split("\n")) {
+  const x = /^#!\s*exclude\s+(\S+)/.exec(line);
+  if (x) { excluded.add(x[1].toLowerCase()); continue; }
   const [repo, path] = line.replace(/#.*/, "").trim().split(/\s+/);
   if (!repo || !path) continue;
   const k = repo.toLowerCase();
@@ -191,8 +194,8 @@ const [sh, searched] = await Promise.all([
   skillsShRepos().catch((e) => (console.error(`skills.sh: ${e.message}`), new Map())),
   searchRepos().catch((e) => (console.error(`search: ${e.message}`), new Map())),
 ]);
-const shNew = [...sh.keys()].filter((k) => !known.has(k));
-const searchNew = [...searched.entries()].filter(([k]) => !known.has(k) && !sh.has(k)).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+const shNew = [...sh.keys()].filter((k) => !known.has(k) && !excluded.has(k));
+const searchNew = [...searched.entries()].filter(([k]) => !known.has(k) && !sh.has(k) && !excluded.has(k)).sort((a, b) => b[1] - a[1]).map(([k]) => k);
 const pushed = await pushedKnown().catch((e) => (console.error(`pushed: ${e.message}`), []));
 console.log(`skills.sh: ${sh.size} repos listed, ${shNew.length} not watched yet`);
 console.log(`GitHub search (pushed since ${since}): ${searched.size} repos, ${searchNew.length} not watched yet`);
