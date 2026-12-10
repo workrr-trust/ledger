@@ -1,1 +1,1 @@
-rekor.sigstore.dev - 1193050959916656506\n4210462814\n/8dES/zJKRZtufuVbimRMZsU+Efpvr3sg+g5DwVvWTQ=\n\n— rekor.sigstore.dev wNI9ajBEAiA+p5tghFICvPz8liCBlsa2jO5n/mIvYQ9x9I7FD1VXHAIgJymZN0BjtHXj2ZzxhHAYd2SV3Egn4fPBaxlqfuEtZKI=\n
+rekor.sigstore.dev - 1193050959916656506\n4210527810\nMgXyCioB3Xq9wqZAj5iqvY1KyjK4tw0waNpXg+9IrOo=\n\n— rekor.sigstore.dev wNI9ajBFAiEAj19vwKsTe2LHP2AvnF7/fEmyvV3o6vrhG3ROBNq0wu0CIAemQkhI6DiQEEDS7k7g8K9TiXZvG4bQCufOeme5MAoH\n
