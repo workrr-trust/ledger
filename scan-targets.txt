@@ -26098,3 +26098,17 @@ internet-court/internet-court-skill vendored/blocksee/consenti-agreements
 internet-court/internet-court-skill vendored/blocksee/consenti-publish-terms
 chrisryugj/kordoc plugins/codex/kordoc/skills/kordoc
 oil-oil/oil-ui skills/oil-ux
+allswebtech/hoprig packages/hoprig-skill/skill
+allswebtech/hoprig site/content
+allswebtech/hoprig skills/adopt-projects
+allswebtech/hoprig skills/coding-tools-and-updates
+allswebtech/hoprig skills/get-coding-done
+allswebtech/hoprig skills/handle-usage-limit
+allswebtech/hoprig skills/morning-status
+allswebtech/hoprig skills/plan-work
+allswebtech/hoprig skills/triage-sessions
+allswebtech/hoprig skills/ui-ux-design
+allswebtech/hoprig templates/skills/hoprig
+allswebtech/hoprig templates/skills/new-project
+allswebtech/hoprig templates/skills/sixpanel
+temporalio/skill-temporal-ops .
