@@ -1,7 +1,8 @@
 # Self-witnessing of public Rekor until Sigstore ships public witnessing.
 #
-# Every 5 minutes (dispatched by the workrr-ledger-clock Worker cron; the hourly
-# schedule below is a backstop): fetch the latest signed checkpoint of rekor.sigstore.dev, prove it is
+# Hourly (dispatched by the workrr-ledger-clock Worker cron; the schedule below is a
+# backstop). Each proof covers everything since the last checkpoint, so running less often
+# skips nothing. Fetch the latest signed checkpoint of rekor.sigstore.dev, prove it is
 # append-only relative to the checkpoint we committed last time, and commit it.
 # The proof is checked twice, by two independent implementations: Sigstore's
 # rekor-monitor (pinned by commit) and this repo's tools/ckpt. Anyone can re-check
@@ -72,10 +73,52 @@ jobs:
           prev="$RUNNER_TEMP/prev.txt" new="$RUNNER_TEMP/new.txt"
           cp "$LOG_DIR/latest.txt" "$prev"
           cp "$LOG_DIR/latest.txt" "$new"
+          month=$(date -u +%Y-%m)
+          history="$LOG_DIR/history/$month.txt"
+          mkdir -p "$LOG_DIR/history" "$LOG_DIR/shards"
+          record() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat "$1")" >>"$history"; }
+          # Rekor closes a shard now and then and goes on in a new one. Prove that our last
+          # checkpoint leads to the closed shard's final signed one, commit that, and follow
+          # the new shard from its current checkpoint.
+          ours=$("$RUNNER_TEMP/ckpt" show "$prev" | cut -f1)
+          tree=${ours##* - }
+          curl -fsS --retry 4 --retry-all-errors --max-time 30 https://rekor.sigstore.dev/api/v1/log >"$RUNNER_TEMP/log.json"
+          if [ "$(jq -er .treeID "$RUNNER_TEMP/log.json")" != "$tree" ]; then
+            final="$RUNNER_TEMP/final.txt" shard="$LOG_DIR/shards/$tree.txt"
+            jq -er --arg t "$tree" '.inactiveShards[] | select(.treeID == $t) | .signedTreeHead | gsub("\n"; "\\n")' "$RUNNER_TEMP/log.json" >"$final"
+            [ "$("$RUNNER_TEMP/ckpt" show "$final" | cut -f1)" = "$ours" ] || { echo "::error::Rekor's final checkpoint is not for shard $tree"; exit 1; }
+            "$RUNNER_TEMP/ckpt" consistent "$prev" "$final"
+            cp "$final" "$shard"
+            jq -er '.signedTreeHead | gsub("\n"; "\\n")' "$RUNNER_TEMP/log.json" >"$new"
+            "$RUNNER_TEMP/ckpt" consistent "$prev" "$new"
+            record "$final"
+            record "$new"
+            cp "$new" "$LOG_DIR/latest.txt"
+            {
+              echo "changed=true"
+              echo "size=$("$RUNNER_TEMP/ckpt" show "$new" | cut -f2) (new shard)"
+              echo "history=$history"
+              echo "shard=$shard"
+            } >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           # rekor-monitor: verifies the new checkpoint's signature and a consistency
           # proof from the stored one, then overwrites the file with the new one.
-          "$RUNNER_TEMP/rekor_monitor" --once --file "$new" \
-            --user-agent "workrr-trust-ledger/$GITHUB_RUN_ID"
+          # It exits 0 even when that fails and leaves the file as it was, which would look
+          # like a log that hasn't grown, so any error it prints counts as a failure. The log
+          # growing between its two requests also fails it: try again, and fail the run only
+          # if no attempt verifies.
+          for attempt in 1 2 3 4 5; do
+            "$RUNNER_TEMP/rekor_monitor" --once --file "$new" \
+              --user-agent "workrr-trust-ledger/$GITHUB_RUN_ID" 2>&1 | tee "$RUNNER_TEMP/rekor_monitor.txt"
+            grep -qiE 'error|fail' "$RUNNER_TEMP/rekor_monitor.txt" || break
+            if [ "$attempt" = 5 ]; then
+              echo "::error::rekor-monitor did not verify the new checkpoint in 5 attempts"
+              exit 1
+            fi
+            cp "$prev" "$new"
+            sleep $((attempt * 5))
+          done
           # Independent second check of the same pair.
           "$RUNNER_TEMP/ckpt" consistent "$prev" "$new"
           if cmp -s "$prev" "$new"; then
@@ -84,14 +127,12 @@ jobs:
             exit 0
           fi
           size=$("$RUNNER_TEMP/ckpt" show "$new" | cut -f2)
-          month=$(date -u +%Y-%m)
-          mkdir -p "$LOG_DIR/history"
           cp "$new" "$LOG_DIR/latest.txt"
-          printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cat "$new")" >>"$LOG_DIR/history/$month.txt"
+          record "$new"
           {
             echo "changed=true"
             echo "size=$size"
-            echo "history=$LOG_DIR/history/$month.txt"
+            echo "history=$history"
           } >>"$GITHUB_OUTPUT"
       - name: Commit
         if: steps.check.outputs.changed == 'true'
@@ -99,8 +140,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SIZE: ${{ steps.check.outputs.size }}
           HISTORY: ${{ steps.check.outputs.history }}
+          SHARD: ${{ steps.check.outputs.shard }}
         run: |
-          bash scripts/commit.sh "checkpoint: rekor.sigstore.dev tree size $SIZE" "$LOG_DIR/latest.txt" "$HISTORY"
+          bash scripts/commit.sh "checkpoint: rekor.sigstore.dev tree size $SIZE" "$LOG_DIR/latest.txt" "$HISTORY" ${SHARD:+"$SHARD"}
       - name: Report failure
         if: failure()
         env:

@@ -8,8 +8,9 @@
 #    verifiers must REJECT it. A verifier that passes everything is as broken as one
 #    that passes nothing.
 # 2. Staleness. Each watcher must have reported recently:
-#      monitor (Rekor checkpoint)      success in the last 30 min
-#      clock Worker dispatches          a dispatched monitor run in the last 30 min
+#      monitor (Rekor checkpoint)      success in the last 150 min
+#      Rekor checkpoint                 a new one recorded in the last 150 min
+#      clock Worker dispatches          a dispatched monitor run in the last 150 min
 #      identity-watch (CT log)          success in the last 90 min
 #      CT log tree head                 a verified tree head no older than 90 min
 #      CT scan position                 fewer than 20,000 new entries unread at that head
@@ -134,8 +135,11 @@ jobs:
           last_run() { # <workflow file> [event]
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?status=success&per_page=1${2:+&event=$2}" --jq '.workflow_runs[0].created_at // empty'
           }
-          check "monitor (Rekor checkpoint)" "$(last_run monitor.yml)" 30
-          check "clock Worker dispatch" "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // empty')" 30
+          check "monitor (Rekor checkpoint)" "$(last_run monitor.yml)" 150
+          # And its checkpoint must be moving: the log grows all the time (from 2026-12-11 to
+          # 2026-12-17 monitor passed on a shard Rekor had closed).
+          check "Rekor checkpoint" "$(tail -1 "$(ls checkpoints/rekor.sigstore.dev/history/*.txt | tail -1)" | cut -d' ' -f1)" 150
+          check "clock Worker dispatch" "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // empty')" 150
           check "identity-watch (CT log)" "$(last_run identity-watch.yml)" 90
           # A green run isn't enough: the position must be moving (from 2026-11-17 to
           # 2026-12-17 identity-watch passed while it read nothing).

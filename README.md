@@ -20,6 +20,7 @@ any single host. The design is in
 | `certificates/sha256/<artifact digest>/<rekor log index>.sigstore.json` | One file per issued certificate: the Sigstore bundle exactly as the certifier produced it. It holds the DSSE-signed in-toto statement (the certificate), the Fulcio signing certificate, the Rekor entry, and its inclusion proof up to a signed checkpoint. Index only: artifacts are never copied here. The statement points to the source repo and commit. |
 | `checkpoints/rekor.sigstore.dev/latest.txt` | The latest Rekor checkpoint we have verified (rekor-monitor format: the signed note with newlines escaped as `\n`). |
 | `checkpoints/rekor.sigstore.dev/history/YYYY-MM.txt` | Every checkpoint we have committed, oldest first, as `<time observed, UTC> <checkpoint>`. Each one is proven consistent with the one before it. The chain starts at the inclusion checkpoint of the first certificate. |
+| `checkpoints/rekor.sigstore.dev/shards/<tree ID>.txt` | The final signed checkpoint of each Rekor shard (Merkle tree) that closed while we were watching it, proven consistent with the last one we had. The chain goes on in the next shard. |
 | `anchors/YYYY-MM-DD.checkpoint.txt` + `.ots` | That day's latest checkpoint and its [OpenTimestamps](https://opentimestamps.org) proof, anchored in Bitcoin. |
 | `identities/YYYY-MM.jsonl` | Every signing certificate Sigstore's Fulcio issued under workrr's certifier identity, as found in its certificate transparency log, one JSON line each: CT index, SAN, signer SHA, source repo, run, and whether it matched a released tag. |
 | `identities/certifier-tags.txt` | The certifier release tags identity-watch has seen, with the tag and commit SHAs. |
@@ -32,7 +33,7 @@ any single host. The design is in
 | `index/YYYY/MM/DD/*.jsonl` | One immutable file per ingest batch, one JSON line per certificate or finding it added (digest, Rekor index, level, source, signer). Sites read these instead of every bundle. |
 | `scan-targets.txt` | Public repos and paths that workrr-trust/certify's `watch.yml` follows and re-scans when the path changes. Add targets by pull request; there is no opt-out list. |
 | `scripts/` | `audit.sh` (check everything), `discover.sh` (find unindexed certificates), `ingest.sh` (verify one repo + digest), `commit.sh` (signed commits through the GitHub API). |
-| `.github/workflows/` | `monitor` (every 5 min), `anchor` (daily), `discover` (every 5 min), `ingest` (per submission or discovery), `identity-watch` (every 15 min), `canary` (hourly). |
+| `.github/workflows/` | `monitor` (hourly), `anchor` (daily), `discover` (every 5 min), `ingest` (per submission or discovery), `identity-watch` (every 15 min), `canary` (hourly). |
 | `mirror/gitlab-ci.yml` | The GitLab mirror's fast-forward-only sync job. |
 
 ## Audit it
@@ -136,19 +137,25 @@ Why discovery is pull-based, and why it reads a watch list instead of searching:
 ## Self-witnessing Rekor
 
 **Timing.** GitHub delays or skips scheduled runs on quiet repositories, so a small
-Cloudflare Worker cron (`workrr-ledger-clock`) dispatches `monitor` and `discover`
-every 5 minutes through GitHub's API. Its only credential can start workflows on this
+Cloudflare Worker cron (`workrr-ledger-clock`) dispatches `discover` every
+5 minutes and `monitor` hourly through GitHub's API. Its only credential can start workflows on this
 repo and nothing else: it can't write to the ledger or sign anything. The workflows'
 own hourly schedules remain as a backstop if it stops.
 
 Public Rekor checkpoints are signed only by the log. Sigstore's witness cosigning is
-planned but not live. Until it is, `monitor` runs every 5 minutes:
+planned but not live. Until it is, `monitor` runs hourly. Each proof covers
+everything since the last checkpoint, so nothing goes unchecked in between:
 
 1. It runs [sigstore/rekor-monitor](https://github.com/sigstore/rekor-monitor), pinned
    by commit, against `latest.txt`. That verifies the log's new signed checkpoint and a
    consistency proof from our last one.
 2. It checks the same pair again with `tools/ckpt`, an independent implementation.
 3. It commits the new checkpoint to `latest.txt` and the month's history file.
+
+When Rekor closes a shard and goes on in a new one, `monitor` proves that our last
+checkpoint leads to the closed shard's final signed one, commits that to `shards/`, and
+follows the new shard. Rekor did this on 2026-12-11, before `monitor` could follow it:
+no checkpoints were recorded, and no new certificates were indexed, until 2026-12-17.
 
 On failure it opens a `monitor-failure` issue. We run rekor-monitor directly instead of
 through its reusable workflow because that workflow keeps the previous checkpoint in a
@@ -199,7 +206,7 @@ A watcher that silently stops is worse than none. `canary` runs hourly:
   verifiers, the Go CLI and the npm CLI. Then it changes one byte of each artifact, and
   both verifiers must reject it.
 - It checks that every watcher reported recently: `monitor` and a clock-dispatched run
-  within 30 minutes, `identity-watch` within 90 (and its CT position must keep up with the log), and the GitLab mirror and GitLab
+  within 150 minutes, `identity-watch` within 90 (and its CT position must keep up with the log), and the GitLab mirror and GitLab
   witness within 12 hours.
 
 Any failure opens a `canary` issue, and the next clean run closes it.

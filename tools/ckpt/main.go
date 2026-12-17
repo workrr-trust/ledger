@@ -9,6 +9,12 @@
 //	ckpt chain      [--trusted-root f] <file>...      every consecutive pair
 //	ckpt show       <file>                            print origin, size, root
 //
+// Rekor v1 closes a shard (a Merkle tree) now and then and goes on in a new one. A closed
+// shard's final checkpoint is committed as <shards>/<tree ID>.txt, by the monitor, once it
+// is proven consistent with the last one we had. Two checkpoints from different shards are
+// accepted only when one of the shards is closed that way and its checkpoint is consistent
+// with that committed final one.
+//
 // Files hold one checkpoint per line in rekor-monitor's format (the signed note
 // with newlines escaped as \n), optionally prefixed by an RFC 3339 time and a
 // space, as in checkpoints/*/history/*.txt. Blank lines and # comments are skipped.
@@ -28,6 +34,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +58,7 @@ func main() {
 		usage()
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
+	fs.StringVar(&shardsDir, "shards", "checkpoints/rekor.sigstore.dev/shards", "directory of closed shards' final checkpoints")
 	trustedRoot := fs.String("trusted-root", "", "pinned Sigstore trusted_root.json (default: fetch via TUF)")
 	fs.Parse(os.Args[2:])
 	var err error
@@ -111,7 +119,7 @@ func runChain(trustedRootPath string, files []string) error {
 	}
 	for i := 1; i < len(cps); i++ {
 		a, b := cps[i-1], cps[i]
-		if err := consistent(a, b); err != nil {
+		if err := consistent(a, b, keys); err != nil {
 			return fmt.Errorf("size %d → %d: %w", a.Size, b.Size, err)
 		}
 		fmt.Printf("✓ consistent %s %d → %d\n", b.Origin, a.Size, b.Size)
@@ -231,9 +239,49 @@ func verifySignature(c checkpoint, keys []logKey) error {
 	return errors.New("no valid signature from a trusted Rekor key")
 }
 
-func consistent(a, b checkpoint) error {
+// shardsDir holds closed shards' final checkpoints (--shards).
+var shardsDir string
+
+// closedShard returns the committed final checkpoint of c's shard, or nil if it isn't closed.
+func closedShard(c checkpoint, keys []logKey) (*checkpoint, error) {
+	if _, err := strconv.ParseUint(c.TreeID, 10, 64); err != nil {
+		return nil, fmt.Errorf("bad tree ID %q", c.TreeID)
+	}
+	cps, err := readFiles([]string{filepath.Join(shardsDir, c.TreeID+".txt")})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(cps) != 1 || cps[0].Origin != c.Origin {
+		return nil, fmt.Errorf("%s/%s.txt is not the final checkpoint of %s", shardsDir, c.TreeID, c.Origin)
+	}
+	if err := verifySignature(cps[0], keys); err != nil {
+		return nil, fmt.Errorf("final checkpoint of %s: %w", c.Origin, err)
+	}
+	return &cps[0], nil
+}
+
+func consistent(a, b checkpoint, keys []logKey) error {
 	if a.Origin != b.Origin {
-		return fmt.Errorf("different logs (%s vs %s): start a new chain per shard", a.Origin, b.Origin)
+		if a.Host != b.Host {
+			return fmt.Errorf("different logs (%s vs %s)", a.Origin, b.Origin)
+		}
+		for _, c := range []checkpoint{a, b} {
+			final, err := closedShard(c, keys)
+			if err != nil {
+				return err
+			}
+			if final == nil {
+				continue
+			}
+			if c.Size > final.Size {
+				return fmt.Errorf("size %d is past the end of closed shard %s (%d)", c.Size, c.Origin, final.Size)
+			}
+			return consistent(c, *final, keys)
+		}
+		return fmt.Errorf("different shards (%s vs %s), and neither is closed in %s", a.Origin, b.Origin, shardsDir)
 	}
 	if a.Size > b.Size {
 		a, b = b, a
