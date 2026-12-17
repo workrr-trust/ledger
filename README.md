@@ -23,7 +23,8 @@ any single host. The design is in
 | `anchors/YYYY-MM-DD.checkpoint.txt` + `.ots` | That day's latest checkpoint and its [OpenTimestamps](https://opentimestamps.org) proof, anchored in Bitcoin. |
 | `identities/YYYY-MM.jsonl` | Every signing certificate Sigstore's Fulcio issued under workrr's certifier identity, as found in its certificate transparency log, one JSON line each: CT index, SAN, signer SHA, source repo, run, and whether it matched a released tag. |
 | `identities/certifier-tags.txt` | The certifier release tags identity-watch has seen, with the tag and commit SHAs. |
-| `checkpoints/ctfe.sigstore.dev-2022/ct-monitor.json` | The last verified signed tree head of Sigstore's CT log: where the next identity-watch run starts. |
+| `checkpoints/ctfe.sigstore.dev-2022/ct-monitor.json` | The last verified signed tree head of Sigstore's CT log: checked for consistency on every identity-watch run. |
+| `checkpoints/ctfe.sigstore.dev-2022/scan.json` | Which CT entries identity-watch has read: everything below `next`, except the ranges in `gaps`, which later runs fill in. |
 | `tools/idcheck/` | A small Go tool that reads every CT entry in a range and classifies certificates issued to the certifier workflow. |
 | `tools/ckpt/` | A small Go tool that verifies checkpoint signatures (against the Rekor key in Sigstore's trusted root) and consistency proofs (fetched from Rekor, checked locally). |
 | `sources.txt` | Repos the ledger watches for new certificates (opt-in, by pull request). |
@@ -170,16 +171,25 @@ minutes (dispatched by `workrr-ledger-clock`; an hourly schedule is the backstop
 
 1. [sigstore/rekor-monitor](https://github.com/sigstore/rekor-monitor)'s `ct_monitor`,
    pinned by commit, verifies the CT log's new signed tree head and its consistency with
-   our last one, and saves the new position.
-2. `tools/idcheck` reads **every** entry between the two positions and picks out
-   certificates issued to `certify.yml`. (ct_monitor's own identity search reads only the
-   first batch the log returns, a few hundred entries, and skips the rest of the window.)
+   our last one.
+2. `tools/idcheck` reads **every** entry up to that tree size and picks out certificates
+   issued to `certify.yml` or `scan.yml`. Its position only moves past entries it has
+   read: a run that the log rate-limits saves what it read and fails, and the next one
+   resumes there. Time left over goes to any older gaps listed in `scan.json`.
 3. Each certificate is EXPECTED only if it names a release tag `vX.Y.Z` and its Build
    Signer Digest is that tag's SHA, as recorded in `identities/certifier-tags.txt`. A
    branch, an unknown tag or a mismatched SHA opens an `identity-alert` issue. So does a
    release tag that was moved or deleted. A new tag is recorded and opens a
    `certifier-tag` issue, so a release nobody made doesn't go unnoticed.
 4. Every match, expected or not, is appended to `identities/YYYY-MM.jsonl`.
+
+**Known gaps.** Until 2026-12-17 `identity-watch` could pass without reading every entry.
+When the CT log rate-limited a read, the run still moved its position forward, which
+skipped 74 ranges between 2026-10-26 and 2026-11-17; from 2026-11-17 to 2026-12-17 the
+limit stopped it from reading anything. All of those ranges are listed in `scan.json` and
+are being read in the background. Until `gaps` is empty, the public list of certificates
+is incomplete for those dates. `canary` now checks that the position moves, not only that
+runs pass.
 
 ## Canary
 
@@ -189,7 +199,7 @@ A watcher that silently stops is worse than none. `canary` runs hourly:
   verifiers, the Go CLI and the npm CLI. Then it changes one byte of each artifact, and
   both verifiers must reject it.
 - It checks that every watcher reported recently: `monitor` and a clock-dispatched run
-  within 30 minutes, `identity-watch` within 90, and the GitLab mirror and GitLab
+  within 30 minutes, `identity-watch` within 90 (and its CT position must keep up with the log), and the GitLab mirror and GitLab
   witness within 12 hours.
 
 Any failure opens a `canary` issue, and the next clean run closes it.

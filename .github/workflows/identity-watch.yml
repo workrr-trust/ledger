@@ -4,18 +4,25 @@
 # Fulcio logs every signing certificate it issues to Sigstore's certificate
 # transparency (CT) log. Every 15 minutes (dispatched by the workrr-ledger-clock
 # Worker; the hourly schedule is a backstop) Sigstore's ct_monitor (pinned by commit)
-# verifies the CT log's signed tree head and its consistency with the last run's, and
-# moves the saved position forward. tools/idcheck then reads EVERY entry between the
-# two positions (ct_monitor's own identity search reads only the first few hundred),
-# picks out certificates whose SAN is workrr-trust/certify's certify.yml or scan.yml
-# (public scans), and classifies each one: EXPECTED only if it was issued at a released tag AND its
+# verifies the CT log's signed tree head and its consistency with the last run's.
+# tools/idcheck then reads EVERY entry up to that tree size, picks out certificates
+# whose SAN is workrr-trust/certify's certify.yml or scan.yml (public scans), and
+# classifies each one: EXPECTED only if it was issued at a released tag AND its
 # Build Signer Digest is that tag's SHA. Anything else (a branch, an unknown tag, a
 # mismatched SHA) means a forge compromise or a forged certificate: the run fails
 # and opens an `identity-alert` issue.
 #
 # Every match, expected or not, is appended to identities/<YYYY-MM>.jsonl: the
-# public list of every certificate ever issued under workrr's identity. The CT
-# position is kept in checkpoints/ctfe.sigstore.dev-2022/ct-monitor.json.
+# public list of every certificate ever issued under workrr's identity.
+#
+# Two positions are kept in checkpoints/ctfe.sigstore.dev-2022/:
+#   ct-monitor.json  the last verified signed tree head
+#   scan.json        which entries have been read: everything below "next" except "gaps"
+# The scan position only moves past entries that were read. A run that is rate-limited
+# saves what it read, fails if new entries are left over, and the next run resumes there.
+# Time left after the new entries goes to the gaps. canary checks that "next" keeps up.
+# (Before 2026-12-17 a rate-limited run could pass and skip its range, and from 2026-11-17
+# none were read; the gaps in scan.json are those ranges.)
 name: identity-watch
 
 on:
@@ -25,8 +32,11 @@ on:
 
 permissions: {}
 
+# Not in the ledger-write group: a run can take 10 minutes, and the queue holds one
+# waiting run, so it would push out the 5-minute monitor. Only this workflow writes these
+# files, and commit.sh retries when another writer moves the branch.
 concurrency:
-  group: ledger-write
+  group: identity-watch
   cancel-in-progress: false
 
 env:
@@ -34,12 +44,13 @@ env:
   REKOR_MONITOR_SHA: 47017b2379cb3452271ce0cc1e33d05f61c5e275
   CT_URL: https://ctfe.sigstore.dev/2022
   CURSOR: checkpoints/ctfe.sigstore.dev-2022/ct-monitor.json
+  SCAN: checkpoints/ctfe.sigstore.dev-2022/scan.json
   TAGS: identities/certifier-tags.txt
 
 jobs:
   watch:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: write # commit the CT position and identities log (via the API, so GitHub signs it)
       issues: write # open an issue on an unexpected certificate or a failure
@@ -76,26 +87,21 @@ jobs:
         run: |
           (cd .rekor-monitor && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/ct_monitor" ./cmd/ct_monitor)
           (cd tools/idcheck && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/idcheck" .)
-      - name: Scan the CT log for workrr's signer identity
-        id: scan
+      - name: Verify the CT log's tree head and its consistency with the last one
+        id: head
         run: |
-          mkdir -p "$(dirname "$CURSOR")" identities
-          from=""
-          [ -f "$CURSOR" ] && from=$(jq -r .tree_size "$CURSOR")
-          cfg=$(cat <<'YAML'
-          monitoredValues:
-            certIdentities:
-              - certSubject: ^https://github\.com/workrr-trust/certify/\.github/workflows/certify\.yml@.*$
-                issuers:
-                  - ^https://token\.actions\.githubusercontent\.com$
-          YAML
-          )
-          "$RUNNER_TEMP/ct_monitor" --once --url "$CT_URL" --file "$CURSOR" --config "$cfg" \
-            --user-agent "workrr-trust-ledger/$GITHUB_RUN_ID"
-          to=$(jq -r .tree_size "$CURSOR")
-          # The first run only records a starting position.
-          [ -n "$from" ] && echo "range=$from:$to" >>"$GITHUB_OUTPUT"
-          echo "CT entries ${from:-<first run>} to $to"
+          # With no identities to look for, ct_monitor makes no get-entries calls: idcheck
+          # reads the entries. It exits 0 even when verification fails, so any line but its
+          # start-up banner is a failure.
+          "$RUNNER_TEMP/ct_monitor" --once --url "$CT_URL" --file "$CURSOR" \
+            --user-agent "workrr-trust-ledger/$GITHUB_RUN_ID" 2>&1 | tee "$RUNNER_TEMP/ct_monitor.txt"
+          if grep -vE '^(New monitor run at .*)?$' "$RUNNER_TEMP/ct_monitor.txt" >/dev/null; then
+            echo "::error::ct_monitor did not verify the CT log's tree head"
+            exit 1
+          fi
+          to=$(jq -er .tree_size "$CURSOR")
+          echo "to=$to" >>"$GITHUB_OUTPUT"
+          echo "Verified CT tree size $to"
       - name: Check certifier tags against the committed snapshot
         id: tags
         run: |
@@ -137,40 +143,28 @@ jobs:
           if grep -qE '^(MOVED|DELETED)' "$changes"; then echo "alert=true" >>"$GITHUB_OUTPUT"; fi
           if grep -q '^new' "$changes"; then echo "new=true" >>"$GITHUB_OUTPUT"; fi
           cat "$changes"
-      - name: Read the new CT entries and classify every match
+      - name: Read the new CT entries, then the gaps, and classify every match
         id: classify
-        if: steps.scan.outputs.range != ''
         env:
-          RANGE: ${{ steps.scan.outputs.range }}
+          TO: ${{ steps.head.outputs.to }}
         run: |
           set +e
-          "$RUNNER_TEMP/idcheck" -scan "$RANGE" -tags "$RUNNER_TEMP/tags.txt" -ct "$CT_URL" \
-            -out "identities/$(date -u +%Y-%m).jsonl" | tee "$RUNNER_TEMP/idcheck.txt"
+          "$RUNNER_TEMP/idcheck" -state "$SCAN" -to "$TO" -budget 8m -rps 10 -tags "$RUNNER_TEMP/tags.txt" \
+            -ct "$CT_URL" -out "identities/$(date -u +%Y-%m).jsonl" | tee "$RUNNER_TEMP/idcheck.txt"
           status=${PIPESTATUS[0]}
           set -e
           echo "status=$status" >>"$GITHUB_OUTPUT"
-          [ "$status" -le 2 ] || exit "$status"
+          # 0: all read; 2: an unexpected certificate; 3: new entries left over (what was
+          # read is saved). Anything else saved nothing.
+          case $status in 0 | 2 | 3) ;; *) exit 1 ;; esac
       - name: Commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           month="identities/$(date -u +%Y-%m).jsonl"
-          files=("$CURSOR" "$TAGS")
-          [ -f "$month" ] && files+=("$month")
-          ours=$(jq -r .tree_size "$CURSOR")
-          if ! bash scripts/commit.sh "identity-watch: CT log through tree size $ours" "${files[@]}"; then
-            # Another identity-watch run (the hourly backstop and the clock's dispatch can
-            # overlap) may have committed first. commit.sh only ever moves the cursor along
-            # an unbroken chain, so if main's cursor is already at or past ours, every entry
-            # this run read was read and committed by that run too: nothing is lost.
-            git fetch --quiet origin main
-            theirs=$(git show "FETCH_HEAD:$CURSOR" | jq -r .tree_size)
-            if [ "$theirs" -ge "$ours" ]; then
-              echo "Superseded: main's CT position $theirs already covers ours ($ours)."
-            else
-              exit 1
-            fi
-          fi
+          files=("$CURSOR" "$SCAN" "$TAGS")
+          [ ! -f "$month" ] || files+=("$month")
+          bash scripts/commit.sh "identity-watch: CT log read to $(jq -r .next "$SCAN") ($(jq '[.gaps[] | .[1] - .[0]] | add // 0' "$SCAN") older entries to go)" "${files[@]}"
       - name: Note a new certifier tag
         if: steps.tags.outputs.new == 'true'
         env:
@@ -195,6 +189,11 @@ jobs:
             gh issue create --label identity-alert --title "Unexpected certificate or tag under workrr's signer identity" --body "$body"
           fi
           exit 1
+      - name: Fail if new entries are left over
+        if: steps.classify.outputs.status == '3'
+        run: |
+          echo "::error::The CT log's new entries were not all read (see the scan step); the next run resumes where this one stopped."
+          exit 1
       - name: Report failure
         if: failure() && steps.classify.outputs.status != '2' && steps.tags.outputs.alert != 'true'
         env:
@@ -204,5 +203,5 @@ jobs:
           gh label create identity-watch-failure --color D93F0B --description "identity-watch failed to run" 2>/dev/null || true
           if [ -z "$(gh issue list --label identity-watch-failure --state open --json number --jq '.[].number')" ]; then
             gh issue create --label identity-watch-failure --title "identity-watch failed" \
-              --body "The CT identity watch failed: $RUN_URL. A network error is the usual cause; certificates issued meanwhile are still caught on the next successful run, which resumes from the saved CT position."
+              --body "The CT identity watch failed: $RUN_URL. A network error or the CT log's rate limit is the usual cause; the next run resumes from the saved scan position, so no entry is skipped. If ct_monitor reported a consistency failure, the log may have shown inconsistent histories: do not overwrite \`$CURSOR\` until that is understood."
           fi

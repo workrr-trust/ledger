@@ -11,6 +11,8 @@
 #      monitor (Rekor checkpoint)      success in the last 30 min
 #      clock Worker dispatches          a dispatched monitor run in the last 30 min
 #      identity-watch (CT log)          success in the last 90 min
+#      CT log tree head                 a verified tree head no older than 90 min
+#      CT scan position                 fewer than 20,000 new entries unread at that head
 #      GitLab mirror                    head commit no older than 12 h
 #      GitLab witness pipeline          success in the last 12 h
 #      ingest (new records)             a certificate or finding committed in the last 48 h
@@ -135,6 +137,13 @@ jobs:
           check "monitor (Rekor checkpoint)" "$(last_run monitor.yml)" 30
           check "clock Worker dispatch" "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // empty')" 30
           check "identity-watch (CT log)" "$(last_run identity-watch.yml)" 90
+          # A green run isn't enough: the position must be moving (from 2026-11-17 to
+          # 2026-12-17 identity-watch passed while it read nothing).
+          ct=checkpoints/ctfe.sigstore.dev-2022
+          check "CT log tree head" "$(jq -r '.timestamp / 1000 | floor | todate' "$ct/ct-monitor.json")" 90
+          unread=$(( $(jq -r .tree_size "$ct/ct-monitor.json") - $(jq -r .next "$ct/scan.json") ))
+          if [ "$unread" -ge 20000 ]; then note "STALE CT scan position: $unread new entries unread (limit 20000)"; else echo "ok    CT scan position: $unread new entries unread"; fi
+          echo "      CT gaps: $(jq '[.gaps[] | .[1] - .[0]] | add // 0' "$ct/scan.json") older entries still to read"
           # GitLab rate-limits shared runner addresses (HTTP 429). Retry with backoff; if
           # the API still can't be read, say so without failing: an unreadable API isn't a
           # stale copy, and the clock checks the copy every 5 minutes.

@@ -14,14 +14,22 @@
 //	idcheck -scan 414771731:414778236 -tags tags.txt -out identities/2026-10.jsonl
 //	idcheck -cert leaf.der -tags tags.txt   # classify one cert (testing)
 //
-// -scan reads EVERY CT entry in [start, end). rekor-monitor's ct_monitor verifies the
-// log's signed tree head and consistency and keeps the cursor, but its identity search
-// makes a single get-entries call, and the log returns at most a few hundred entries
-// per call, so it silently skips the rest of the window. idcheck does the search
-// itself, looping until each index is read, and fails if any entry can't be read.
+//	idcheck -state scan.json -to 499549662 -budget 8m -tags tags.txt -out identities/2026-12.jsonl
+//
+// idcheck reads EVERY CT entry in its range, looping until each index is read.
+// (rekor-monitor's ct_monitor verifies the log's signed tree head and consistency; its own
+// identity search reads only the first few hundred entries, so it isn't used.)
+//
+// -state keeps the scan position separately from the verified tree head: "next" is the
+// first entry not read yet, and "gaps" are older ranges still to be read. Each run reads
+// the new entries [next, -to) first, then spends what is left of -budget on the gaps. The
+// position only ever moves past entries that were read, so a run that is rate-limited or
+// out of time saves what it finished and the next one resumes there.
 //
 // tags.txt has "<tag> <sha> [<sha>…]" per line: the tag object SHA and/or the commit it
-// points to. Exit status 2 means at least one UNEXPECTED certificate was found.
+// points to. Exit status: 2, at least one UNEXPECTED certificate was found; 3, new entries
+// are still unread (with -state, what was read is saved); 1, anything else went wrong and
+// nothing was saved.
 package main
 
 import (
@@ -31,13 +39,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	ct "github.com/google/certificate-transparency-go"
@@ -73,6 +78,10 @@ type record struct {
 
 func main() {
 	scanRange := flag.String("scan", "", "scan CT entries START:END (END exclusive)")
+	statePath := flag.String("state", "", "resume from, and update, this scan position file")
+	to := flag.Int64("to", 0, "with -state: the verified tree size to read up to")
+	budget := flag.Duration("budget", 10*time.Minute, "stop reading after this long")
+	rps := flag.Float64("rps", 10, "most get-entries requests per second")
 	certPath := flag.String("cert", "", "classify a single DER or PEM certificate (testing)")
 	tagsPath := flag.String("tags", "", `file with "<tag> <sha> [<sha>…]" lines for released certifier tags`)
 	ctURL := flag.String("ct", "https://ctfe.sigstore.dev/2022", "CT log base URL")
@@ -82,7 +91,10 @@ func main() {
 	tags, err := readTags(*tagsPath)
 	check(err)
 
+	r := newReader(*ctURL, *rps, time.Now().Add(*budget))
 	var recs []record
+	var st *state
+	incomplete := false
 	switch {
 	case *certPath != "":
 		raw, err := os.ReadFile(*certPath)
@@ -91,44 +103,69 @@ func main() {
 		check(err)
 		recs = append(recs, classify(cert, tags))
 	case *scanRange != "":
-		from, to, err := parseRange(*scanRange)
+		from, end, err := parseRange(*scanRange)
 		check(err)
-		hits, err := scan(*ctURL, from, to)
+		done, hits, err := r.read(from, end)
+		report("range", from, done, end, err)
+		incomplete = done < end
+		recs = records(hits, tags)
+	case *statePath != "":
+		st, err = readState(*statePath)
 		check(err)
-		fmt.Printf("idcheck: scanned CT entries %d..%d (%d)\n", from, to-1, to-from)
-		for _, h := range hits {
-			if h.cert == nil {
-				recs = append(recs, record{CTIndex: h.index, Reason: "entry mentions the certifier but could not be parsed"})
-				continue
-			}
-			r := classify(h.cert, tags)
-			r.CTIndex, r.LoggedAt = h.index, h.ts
-			recs = append(recs, r)
-		}
+		hits, whole, err := st.advance(r, *to)
+		check(err)
+		incomplete = !whole
+		recs = records(hits, tags)
 	default:
-		check(errors.New("need -scan or -cert"))
+		check(errors.New("need -state, -scan or -cert"))
 	}
 
 	unexpected := 0
-	var out io.Writer = io.Discard
 	if *outPath != "" && len(recs) > 0 {
+		var lines bytes.Buffer
+		for _, rec := range recs {
+			line, err := json.Marshal(rec)
+			check(err)
+			lines.Write(append(line, '\n'))
+		}
 		fh, err := os.OpenFile(*outPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		check(err)
-		defer fh.Close()
-		out = fh
+		_, err = fh.Write(lines.Bytes())
+		check(err)
+		check(fh.Close())
 	}
-	for _, r := range recs {
-		line, _ := json.Marshal(r)
-		fmt.Fprintln(out, string(line))
-		fmt.Println(string(line))
-		if !r.Expected {
+	for _, rec := range recs {
+		if !rec.Expected {
+			line, _ := json.Marshal(rec)
+			fmt.Println(string(line))
 			unexpected++
 		}
 	}
-	fmt.Printf("idcheck: %d certificate(s), %d unexpected\n", len(recs), unexpected)
-	if unexpected > 0 {
-		os.Exit(2)
+	// The position moves only after everything found on the way is written out.
+	if st != nil {
+		check(st.write(*statePath))
 	}
+	fmt.Printf("idcheck: %d certificate(s), %d unexpected\n", len(recs), unexpected)
+	switch {
+	case unexpected > 0:
+		os.Exit(2)
+	case incomplete:
+		os.Exit(3)
+	}
+}
+
+func records(hits []hit, tags map[string][]string) []record {
+	var recs []record
+	for _, h := range hits {
+		if h.cert == nil {
+			recs = append(recs, record{CTIndex: h.index, Reason: "entry mentions the certifier but could not be parsed"})
+			continue
+		}
+		r := classify(h.cert, tags)
+		r.CTIndex, r.LoggedAt = h.index, h.ts
+		recs = append(recs, r)
+	}
+	return recs
 }
 
 func classify(c *x509.Certificate, tags map[string][]string) record {
@@ -217,93 +254,6 @@ func parseRange(s string) (int64, int64, error) {
 		return 0, 0, fmt.Errorf("bad -scan range %q", s)
 	}
 	return from, to, nil
-}
-
-// scan reads every entry in [from, to) and returns those that mention the certifier
-// workflow. The log may return fewer entries than asked for, so each worker keeps
-// asking from where the last response stopped.
-func scan(base string, from, to int64) ([]hit, error) {
-	const chunk, workers = 4096, 8
-	client := &http.Client{Timeout: 60 * time.Second}
-	var (
-		mu    sync.Mutex
-		hits  []hit
-		first error
-		wg    sync.WaitGroup
-		jobs  = make(chan [2]int64)
-	)
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := range jobs {
-				for i := j[0]; i < j[1]; {
-					entries, err := getEntries(client, base, i, j[1]-1)
-					if err != nil {
-						mu.Lock()
-						if first == nil {
-							first = err
-						}
-						mu.Unlock()
-						break
-					}
-					for k := range entries {
-						idx := i + int64(k)
-						e := &entries[k]
-						if !hasNeedle(e.LeafInput, e.ExtraData) {
-							continue
-						}
-						h, err := parseLeaf(idx, e)
-						mu.Lock()
-						if err != nil {
-							// A matching entry we can't parse is reported, never skipped.
-							hits = append(hits, hit{index: idx})
-							fmt.Fprintf(os.Stderr, "idcheck: entry %d mentions the certifier but did not parse: %v\n", idx, err)
-						} else {
-							hits = append(hits, h)
-						}
-						mu.Unlock()
-					}
-					i += int64(len(entries))
-				}
-			}
-		}()
-	}
-	for i := from; i < to; i += chunk {
-		jobs <- [2]int64{i, min(i+chunk, to)}
-	}
-	close(jobs)
-	wg.Wait()
-	return hits, first
-}
-
-func getEntries(client *http.Client, base string, start, end int64) ([]ct.LeafEntry, error) {
-	url := fmt.Sprintf("%s/ct/v1/get-entries?start=%d&end=%d", strings.TrimRight(base, "/"), start, end)
-	var lastErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * 2 * time.Second)
-		}
-		resp, err := client.Get(url)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		var body ct.GetEntriesResponse
-		err = json.NewDecoder(resp.Body).Decode(&body)
-		resp.Body.Close()
-		switch {
-		case resp.StatusCode != 200:
-			lastErr = fmt.Errorf("get-entries %d-%d: HTTP %d", start, end, resp.StatusCode)
-		case err != nil:
-			lastErr = err
-		case len(body.Entries) == 0:
-			lastErr = fmt.Errorf("get-entries %d-%d: no entries", start, end)
-		default:
-			return body.Entries, nil
-		}
-	}
-	return nil, lastErr
 }
 
 func parseLeaf(idx int64, e *ct.LeafEntry) (hit, error) {
