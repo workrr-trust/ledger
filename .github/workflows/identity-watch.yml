@@ -13,7 +13,9 @@
 # and opens an `identity-alert` issue.
 #
 # Every match, expected or not, is appended to identities/<YYYY-MM>.jsonl: the
-# public list of every certificate ever issued under workrr's identity.
+# public list of every certificate ever issued under workrr's identity. Once that file
+# passes 5 MB the month goes on in <YYYY-MM>.2.jsonl, then .3: each run commits the whole
+# file it appends to, and GitHub refuses a commit request over 45 MB.
 #
 # Two positions are kept in checkpoints/ctfe.sigstore.dev-2022/:
 #   ct-monitor.json  the last verified signed tree head
@@ -148,9 +150,17 @@ jobs:
         env:
           TO: ${{ steps.head.outputs.to }}
         run: |
+          month=$(date -u +%Y-%m)
+          out="identities/$month.jsonl"
+          part=1
+          while [ -f "$out" ] && [ "$(wc -c <"$out")" -gt 5000000 ]; do
+            part=$((part + 1))
+            out="identities/$month.$part.jsonl"
+          done
+          echo "out=$out" >>"$GITHUB_OUTPUT"
           set +e
           "$RUNNER_TEMP/idcheck" -state "$SCAN" -to "$TO" -budget 8m -rps 10 -tags "$RUNNER_TEMP/tags.txt" \
-            -ct "$CT_URL" -out "identities/$(date -u +%Y-%m).jsonl" | tee "$RUNNER_TEMP/idcheck.txt"
+            -ct "$CT_URL" -out "$out" | tee "$RUNNER_TEMP/idcheck.txt"
           status=${PIPESTATUS[0]}
           set -e
           echo "status=$status" >>"$GITHUB_OUTPUT"
@@ -160,10 +170,10 @@ jobs:
       - name: Commit
         env:
           GH_TOKEN: ${{ github.token }}
+          OUT: ${{ steps.classify.outputs.out }}
         run: |
-          month="identities/$(date -u +%Y-%m).jsonl"
           files=("$CURSOR" "$SCAN" "$TAGS")
-          [ ! -f "$month" ] || files+=("$month")
+          [ ! -f "$OUT" ] || files+=("$OUT")
           bash scripts/commit.sh "identity-watch: CT log read to $(jq -r .next "$SCAN") ($(jq '[.gaps[] | .[1] - .[0]] | add // 0' "$SCAN") older entries to go)" "${files[@]}"
       - name: Note a new certifier tag
         if: steps.tags.outputs.new == 'true'

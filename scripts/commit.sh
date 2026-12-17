@@ -10,6 +10,8 @@
 # HEAD; if another writer moved the branch meanwhile, it is retried on the new
 # tip only when that writer touched none of our paths, so nothing is clobbered.
 # A failure with the branch unchanged (a GitHub API error) is retried as is.
+# GitHub can also accept a commit and cut off its reply: if the new tip already holds
+# exactly our files, the commit is done.
 set -euo pipefail
 
 headline=$1
@@ -26,6 +28,15 @@ for p in "$@"; do
   base64 <"$p" | tr -d '\n' >"$tmp/b64"
   jq -n --arg path "$p" --rawfile contents "$tmp/b64" '{path: $path, contents: $contents}'
 done | jq -s . >"$tmp/additions.json"
+
+# True if commit $1 holds every path with exactly the contents we are committing.
+holds_ours() {
+  local c=$1 p
+  shift
+  for p in "$@"; do
+    [ "$(git rev-parse --verify --quiet "$c:$p")" = "$(git hash-object --no-filters -- "$p")" ] || return 1
+  done
+}
 
 for attempt in 1 2 3 4 5; do
   if jq -n \
@@ -51,6 +62,11 @@ for attempt in 1 2 3 4 5; do
     echo "commit.sh: commit failed with $branch unchanged; retrying ($attempt)" >&2
     sleep $((attempt * 5))
     continue
+  fi
+  if holds_ours "$tip" "$@"; then
+    echo "commit.sh: $branch at $tip already holds these files; done" >&2
+    git reset --quiet --hard FETCH_HEAD
+    exit 0
   fi
   if ! git diff --quiet "$head" "$tip" -- "$@"; then
     echo "commit.sh: $branch moved to $tip and changed our paths; refusing to overwrite" >&2

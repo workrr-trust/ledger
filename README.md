@@ -22,7 +22,7 @@ any single host. The design is in
 | `checkpoints/rekor.sigstore.dev/history/YYYY-MM.txt` | Every checkpoint we have committed, oldest first, as `<time observed, UTC> <checkpoint>`. Each one is proven consistent with the one before it. The chain starts at the inclusion checkpoint of the first certificate. |
 | `checkpoints/rekor.sigstore.dev/shards/<tree ID>.txt` | The final signed checkpoint of each Rekor shard (Merkle tree) that closed while we were watching it, proven consistent with the last one we had. The chain goes on in the next shard. |
 | `anchors/YYYY-MM-DD.checkpoint.txt` + `.ots` | That day's latest checkpoint and its [OpenTimestamps](https://opentimestamps.org) proof, anchored in Bitcoin. |
-| `identities/YYYY-MM.jsonl` | Every signing certificate Sigstore's Fulcio issued under workrr's certifier identity, as found in its certificate transparency log, one JSON line each: CT index, SAN, signer SHA, source repo, run, and whether it matched a released tag. |
+| `identities/YYYY-MM.jsonl` (then `YYYY-MM.2.jsonl`, …) | Every signing certificate Sigstore's Fulcio issued under workrr's certifier identity, as found in its certificate transparency log, one JSON line each: CT index, SAN, signer SHA, source repo, run, and whether it matched a released tag. |
 | `identities/certifier-tags.txt` | The certifier release tags identity-watch has seen, with the tag and commit SHAs. |
 | `checkpoints/ctfe.sigstore.dev-2022/ct-monitor.json` | The last verified signed tree head of Sigstore's CT log: checked for consistency on every identity-watch run. |
 | `checkpoints/ctfe.sigstore.dev-2022/scan.json` | Which CT entries identity-watch has read: everything below `next`, except the ranges in `gaps`, which later runs fill in. |
@@ -188,7 +188,8 @@ minutes (dispatched by `workrr-ledger-clock`; an hourly schedule is the backstop
    branch, an unknown tag or a mismatched SHA opens an `identity-alert` issue. So does a
    release tag that was moved or deleted. A new tag is recorded and opens a
    `certifier-tag` issue, so a release nobody made doesn't go unnoticed.
-4. Every match, expected or not, is appended to `identities/YYYY-MM.jsonl`.
+4. Every match, expected or not, is appended to `identities/YYYY-MM.jsonl`, continued in
+   `YYYY-MM.2.jsonl` and so on once a file passes 5 MB.
 
 **Known gaps.** Until 2026-12-17 `identity-watch` could pass without reading every entry.
 When the CT log rate-limited a read, the run still moved its position forward, which
