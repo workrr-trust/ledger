@@ -191,13 +191,13 @@ minutes (dispatched by `workrr-ledger-clock`; an hourly schedule is the backstop
 4. Every match, expected or not, is appended to `identities/YYYY-MM.jsonl`, continued in
    `YYYY-MM.2.jsonl` and so on once a file passes 5 MB.
 
-**Known gaps.** Until 2026-12-17 `identity-watch` could pass without reading every entry.
-When the CT log rate-limited a read, the run still moved its position forward, which
+**Past gaps, now filled.** Until 2026-12-17 `identity-watch` could pass without reading every
+entry. When the CT log rate-limited a read, the run still moved its position forward, which
 skipped 74 ranges between 2026-10-26 and 2026-11-17; from 2026-11-17 to 2026-12-17 the
-limit stopped it from reading anything. All of those ranges are listed in `scan.json` and
-are being read in the background. Until `gaps` is empty, the public list of certificates
-is incomplete for those dates. `canary` now checks that the position moves, not only that
-runs pass.
+limit stopped it from reading anything. All of those ranges were read again by 2026-12-18, so the
+public list of certificates is complete. The only unexpected certificates found were the two
+from the maintainer's own pre-release test on 2026-10-28 (issue #31). `canary` now checks
+that the position moves, not only that runs pass.
 
 ## Canary
 
