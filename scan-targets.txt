@@ -26366,3 +26366,16 @@ openops-cloud/openops .claude/skills/frontend-build-timing-audit
 openops-cloud/openops .claude/skills/react
 microsoft/power-platform-skills plugins/power-pages/skills/audit-accessibility
 google/elephant-goldfish-model skills/egm
+NVIDIA/skills skills/ai4m-afx-sdk-dev
+NVIDIA/skills skills/ai4m-afx-sdk-run
+NVIDIA/skills skills/ai4m-afx-sdk-setup
+NVIDIA/skills skills/ai4m-afx-sdk-troubleshoot
+NVIDIA/skills skills/ai4m-ar-sdk-dev
+NVIDIA/skills skills/ai4m-ar-sdk-run
+NVIDIA/skills skills/ai4m-ar-sdk-setup
+NVIDIA/skills skills/ai4m-ar-sdk-troubleshoot
+NVIDIA/skills skills/ai4m-vfx-sdk-dev
+NVIDIA/skills skills/ai4m-vfx-sdk-run
+NVIDIA/skills skills/ai4m-vfx-sdk-setup
+NVIDIA/skills skills/ai4m-vfx-sdk-troubleshoot
+0xsline/OpenChatCut src/agent/skills/cut-review
