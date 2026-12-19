@@ -26379,3 +26379,11 @@ NVIDIA/skills skills/ai4m-vfx-sdk-run
 NVIDIA/skills skills/ai4m-vfx-sdk-setup
 NVIDIA/skills skills/ai4m-vfx-sdk-troubleshoot
 0xsline/OpenChatCut src/agent/skills/cut-review
+Memento-Teams/Memento-Skills builtin/skills/filesystem
+Memento-Teams/Memento-Skills builtin/skills/skill-creator
+Memento-Teams/Memento-Skills builtin/skills/uv-pip-install
+Memento-Teams/Memento-Skills builtin/skills/web-search
+AIPexStudio/AIPex packages/browser-runtime/src/skill/built-in/skill-creator-browser
+AIPexStudio/AIPex packages/browser-runtime/src/skill/built-in/ux-audit-walkthrough
+AIPexStudio/AIPex packages/browser-runtime/src/skill/built-in/wcag22-a11y-audit
+AIPexStudio/AIPex skill
