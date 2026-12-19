@@ -33,7 +33,7 @@ any single host. The design is in
 | `index/YYYY/MM/DD/*.jsonl` | One immutable file per ingest batch, one JSON line per certificate or finding it added (digest, Rekor index, level, source, signer). Sites read these instead of every bundle. |
 | `scan-targets.txt` | Public repos and paths that workrr-trust/certify's `watch.yml` follows and re-scans when the path changes. Add targets by pull request; there is no opt-out list. |
 | `scripts/` | `audit.sh` (check everything), `discover.sh` (find unindexed certificates), `ingest.sh` (verify one repo + digest), `commit.sh` (signed commits through the GitHub API). |
-| `.github/workflows/` | `monitor` (hourly), `anchor` (daily), `discover` (every 5 min), `ingest` (per submission or discovery), `identity-watch` (every 15 min), `canary` (hourly). |
+| `.github/workflows/` | `monitor` (hourly), `anchor` (daily), `discover` (every 5 min), `ingest` (per submission or discovery), `identity-watch` (hourly), `canary` (hourly). |
 | `mirror/gitlab-ci.yml` | The GitLab mirror's fast-forward-only sync job. |
 
 ## Audit it
@@ -138,7 +138,7 @@ Why discovery is pull-based, and why it reads a watch list instead of searching:
 
 **Timing.** GitHub delays or skips scheduled runs on quiet repositories, so a small
 Cloudflare Worker cron (`workrr-ledger-clock`) dispatches `discover` every
-5 minutes and `monitor` hourly through GitHub's API. Its only credential can start workflows on this
+5 minutes and `monitor`, `identity-watch` and `canary` hourly through GitHub's API. Its only credential can start workflows on this
 repo and nothing else: it can't write to the ledger or sign anything. The workflows'
 own hourly schedules remain as a backstop if it stops.
 
@@ -173,8 +173,9 @@ A certificate is only as trustworthy as the identity that signed it: workrr-trus
 `certify.yml` at a released tag. If someone took over that repo, or GitHub's OIDC issuer
 were compromised, they could get Fulcio to issue certificates under that identity, and
 those would verify. They couldn't hide them, though: Fulcio logs every certificate it issues
-to Sigstore's certificate transparency (CT) log. `identity-watch` reads that log every 15
-minutes (dispatched by `workrr-ledger-clock`; an hourly schedule is the backstop):
+to Sigstore's certificate transparency (CT) log. `identity-watch` reads that log every
+hour (dispatched by `workrr-ledger-clock`; its own hourly schedule is the backstop). Each run
+reads every entry since the last one, so nothing is skipped between runs:
 
 1. [sigstore/rekor-monitor](https://github.com/sigstore/rekor-monitor)'s `ct_monitor`,
    pinned by commit, verifies the CT log's new signed tree head and its consistency with

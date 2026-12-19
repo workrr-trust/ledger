@@ -2,8 +2,8 @@
 # wasn't produced by a released certifier.
 #
 # Fulcio logs every signing certificate it issues to Sigstore's certificate
-# transparency (CT) log. Every 15 minutes (dispatched by the workrr-ledger-clock
-# Worker; the hourly schedule is a backstop) Sigstore's ct_monitor (pinned by commit)
+# transparency (CT) log. Every hour (dispatched by the workrr-ledger-clock Worker
+# at :45; the hourly schedule is a backstop) Sigstore's ct_monitor (pinned by commit)
 # verifies the CT log's signed tree head and its consistency with the last run's.
 # tools/idcheck then reads EVERY entry up to that tree size, picks out certificates
 # whose SAN is workrr-trust/certify's certify.yml or scan.yml (public scans), and
