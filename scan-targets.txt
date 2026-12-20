@@ -26900,3 +26900,10 @@ davepoon/buildwithclaude plugins/all-skills/skills/apify-find-similar-jobs
 davepoon/buildwithclaude plugins/all-skills/skills/pitstop-brief
 rohitg00/awesome-claude-code-toolkit skills/mocktrap
 rohitg00/awesome-claude-code-toolkit skills/onboard-repo
+RinDig/icm-architect .
+elementalsouls/Claude-BugHunter skills/hunt-crypto
+Jakubantalik/transitions.dev agent/skill
+Jakubantalik/transitions.dev refine/.agents/skills/refine-live
+Jakubantalik/transitions.dev skills/transitions-ds
+hypit-ai/hypit docs/guide
+hypit-ai/hypit docs/zh/guide
