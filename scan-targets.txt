@@ -26885,3 +26885,16 @@ vercel/next.js .agents/skills/write-guide
 vercel/next.js skills/next-performance
 NousResearch/hermes-agent-self-evolution examples/hermes-agent-fixture/skills/testing/demo-skill
 brianlee0113/hire-your-mck plugin/skills/hire-your-mck
+Rimagination/scansci-pdf dsh-plugin/skills/scansci-pdf
+Rimagination/scansci-pdf dsh-plugin/skills/scansci-sort
+Rimagination/scansci-pdf qoder-plugin/skills/scansci-pdf
+Rimagination/scansci-pdf skill
+Rimagination/scansci-pdf skills/dsh-npm
+Rimagination/scansci-pdf skills/scansci-pdf
+Rimagination/scansci-pdf skills/scansci-sort
+Rimagination/scansci-pdf zcode-plugin/skills/scansci-cn
+Rimagination/scansci-pdf zcode-plugin/skills/scansci-pdf
+Rimagination/scansci-pdf zcode-plugin/skills/scansci-sort
+WenyuChiou/awesome-agentic-ai-zh examples/capstone/quotation-review
+davepoon/buildwithclaude plugins/all-skills/skills/apify-find-similar-jobs
+davepoon/buildwithclaude plugins/all-skills/skills/pitstop-brief
