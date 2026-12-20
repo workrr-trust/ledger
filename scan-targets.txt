@@ -26883,3 +26883,5 @@ vercel/next.js .agents/skills/v8-jit
 vercel/next.js .agents/skills/write-api-reference
 vercel/next.js .agents/skills/write-guide
 vercel/next.js skills/next-performance
+NousResearch/hermes-agent-self-evolution examples/hermes-agent-fixture/skills/testing/demo-skill
+brianlee0113/hire-your-mck plugin/skills/hire-your-mck
