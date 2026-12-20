@@ -26898,3 +26898,5 @@ Rimagination/scansci-pdf zcode-plugin/skills/scansci-sort
 WenyuChiou/awesome-agentic-ai-zh examples/capstone/quotation-review
 davepoon/buildwithclaude plugins/all-skills/skills/apify-find-similar-jobs
 davepoon/buildwithclaude plugins/all-skills/skills/pitstop-brief
+rohitg00/awesome-claude-code-toolkit skills/mocktrap
+rohitg00/awesome-claude-code-toolkit skills/onboard-repo
