@@ -26907,3 +26907,7 @@ Jakubantalik/transitions.dev refine/.agents/skills/refine-live
 Jakubantalik/transitions.dev skills/transitions-ds
 hypit-ai/hypit docs/guide
 hypit-ai/hypit docs/zh/guide
+Jaksenc/icon-design skills/icon-design
+github/awesome-copilot skills/3d-printing
+fcakyon/claude-codex-settings plugins/catch-up/skills/catch-up
+fcakyon/claude-codex-settings plugins/redalert/skills/redalert
