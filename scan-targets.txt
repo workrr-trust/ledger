@@ -27066,3 +27066,7 @@ rohitg00/awesome-claude-code-toolkit plugins/worktable/skills/worktable-find-and
 rohitg00/awesome-claude-code-toolkit plugins/worktable/skills/worktable-review-with-annotations
 rohitg00/awesome-claude-code-toolkit skills/anywrite
 rohitg00/awesome-claude-code-toolkit skills/url-to-markdown
+fahniazz/shorts-studio-skills skills/captions
+fahniazz/shorts-studio-skills skills/cartoon-3d-short
+fahniazz/shorts-studio-skills skills/minecraft-shorts
+fahniazz/shorts-studio-skills skills/minecraft-story
