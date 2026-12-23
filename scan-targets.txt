@@ -27424,3 +27424,14 @@ github/awesome-copilot skills/ios-app-architecture
 github/awesome-copilot skills/ios-platform-features
 github/awesome-copilot skills/ios-testing-debugging
 github/awesome-copilot skills/ios-version-upgrades
+googlecolab/google-colab-cli skills/colab-operator
+zhenbai123/GPT-code-video-skills .
+nexu-io/codex-slides skills/codex-slides
+nexu-io/codex-slides skills/codex-slides-browser
+nexu-io/codex-slides skills/codex-slides-deck
+nexu-io/codex-slides skills/codex-slides-known-errors
+nexu-io/codex-slides skills/codex-slides-research
+nexu-io/codex-slides skills/codex-slides-structured-intake
+nexu-io/codex-slides skills/codex-slides-verification
+refly-ai/refly packages/cli/skill/references
+21st-dev/magic-mcp skills/21st
