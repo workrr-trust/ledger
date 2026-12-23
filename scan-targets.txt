@@ -27509,3 +27509,12 @@ openonion/connectonion skills/wechat-reader
 dagger/skill .agents/skills/dagger
 dagger/skill content
 wshobson/agents plugins/quantitative-trading/skills/forecast-audit
+Ryze-AI-Adgent/marketing-engineering-skills skills/agent-storefront-builder
+Ryze-AI-Adgent/marketing-engineering-skills skills/customer-message-tester
+Ryze-AI-Adgent/marketing-engineering-skills skills/linkedin-lead-magnet
+Ryze-AI-Adgent/marketing-engineering-skills skills/small-creator-finder
+Ryze-AI-Adgent/marketing-engineering-skills skills/ugc-ad-producer
+amElnagdy/delegate-skills skills/codeneter-delegate
+amElnagdy/delegate-skills skills/devin-delegate
+amElnagdy/delegate-skills skills/mcode-delegate
+amElnagdy/delegate-skills skills/trae-delegate
