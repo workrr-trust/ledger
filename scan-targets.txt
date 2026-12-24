@@ -27518,3 +27518,6 @@ amElnagdy/delegate-skills skills/codeneter-delegate
 amElnagdy/delegate-skills skills/devin-delegate
 amElnagdy/delegate-skills skills/mcode-delegate
 amElnagdy/delegate-skills skills/trae-delegate
+signerlabs/ShipSwift skills/add-component
+signerlabs/ShipSwift skills/build-feature
+signerlabs/ShipSwift skills/explore-skills
