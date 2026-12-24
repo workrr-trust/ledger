@@ -27542,3 +27542,8 @@ rohitg00/pro-workflow skills/scheduled-maintenance
 kajisho5/ffmpeg-skill .claude/skills/verify
 rohitg00/awesome-claude-code-toolkit skills/dual-width-verify
 rohitg00/awesome-claude-code-toolkit skills/saas-pricing-to-signup
+CreminiAI/skillpack skills/skillpack-creator
+CreminiAI/skillpack templates/builtin-skills/skill-creator
+adaptyteam/paywall-expert .
+aws-samples/sample-skill-iam-temp-delegation iam-temp-delegation-review
+plannotator/effective-html skills/one-pager
