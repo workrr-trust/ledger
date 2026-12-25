@@ -27547,3 +27547,5 @@ CreminiAI/skillpack templates/builtin-skills/skill-creator
 adaptyteam/paywall-expert .
 aws-samples/sample-skill-iam-temp-delegation iam-temp-delegation-review
 plannotator/effective-html skills/one-pager
+Adkid-Zephyr/anti-defensive-writing-Skill skills/anti-defensive-writing
+Adkid-Zephyr/anti-defensive-writing-Skill skills/anti-defensive-writing-en
