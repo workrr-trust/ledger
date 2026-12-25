@@ -27553,3 +27553,4 @@ yb2460/harness-anything cli_anything/wps/skills
 yb2460/harness-anything cli_anything/zotero/skills
 yb2460/harness-anything photoshop-harness/skills/cli-anything-photoshop
 tingaicompass/AI-Compass .
+wrong-nebula/sculta skills/sculta
