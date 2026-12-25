@@ -27549,3 +27549,7 @@ aws-samples/sample-skill-iam-temp-delegation iam-temp-delegation-review
 plannotator/effective-html skills/one-pager
 Adkid-Zephyr/anti-defensive-writing-Skill skills/anti-defensive-writing
 Adkid-Zephyr/anti-defensive-writing-Skill skills/anti-defensive-writing-en
+yb2460/harness-anything cli_anything/wps/skills
+yb2460/harness-anything cli_anything/zotero/skills
+yb2460/harness-anything photoshop-harness/skills/cli-anything-photoshop
+tingaicompass/AI-Compass .
