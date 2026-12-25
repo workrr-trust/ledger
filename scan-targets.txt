@@ -27554,3 +27554,13 @@ yb2460/harness-anything cli_anything/zotero/skills
 yb2460/harness-anything photoshop-harness/skills/cli-anything-photoshop
 tingaicompass/AI-Compass .
 wrong-nebula/sculta skills/sculta
+mvschwarz/openrig packages/daemon/assets/plugins/openrig-core/skills/decisions
+awslabs/cli-agent-orchestrator skills/cao-code-coach
+awslabs/cli-agent-orchestrator src/cli_agent_orchestrator/skills/cao-code-coach
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v100-hooks-present/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v100-mcp-targets-110/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v110-extensions-not-object/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v110-hooks-present/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v110-mcp-targets-100/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v110-minimal/skills/alpha
+awslabs/cli-agent-orchestrator test/agent_plugins/fixtures/corpus/v110-server-extensions-invalid/skills/alpha
