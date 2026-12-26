@@ -27661,3 +27661,7 @@ lusor-ai/lusor skills/whatsapp
 lusor-ai/lusor skills/x
 lusor-ai/lusor skills/youtube
 masonmosen/muse-video-prompt-skill .
+davepoon/buildwithclaude plugins/all-skills/skills/claude-ready
+davepoon/buildwithclaude plugins/all-skills/skills/contextdev-release-research
+davepoon/buildwithclaude plugins/all-skills/skills/mcp-security-check
+davepoon/buildwithclaude plugins/all-skills/skills/ward-audit
