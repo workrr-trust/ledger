@@ -27665,3 +27665,5 @@ davepoon/buildwithclaude plugins/all-skills/skills/claude-ready
 davepoon/buildwithclaude plugins/all-skills/skills/contextdev-release-research
 davepoon/buildwithclaude plugins/all-skills/skills/mcp-security-check
 davepoon/buildwithclaude plugins/all-skills/skills/ward-audit
+microsoft/power-platform-skills plugins/mobile-apps/skills/add-native/add-push-notifications
+microsoft/power-platform-skills plugins/mobile-apps/skills/add-native/add-scheduled-notifications
