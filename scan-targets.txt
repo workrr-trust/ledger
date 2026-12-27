@@ -27677,3 +27677,4 @@ cayden970207/nb3-pixel-craft skills/nb3-pixel-prop-craft
 cayden970207/nb3-pixel-craft skills/nb3-pixel-scene-craft
 davepoon/buildwithclaude plugins/all-skills/skills/safecli-release-note
 chrisryugj/kordoc plugins/chatgpt/kordoc-documents/skills/kordoc
+AgriciDaniel/claude-shorts .
