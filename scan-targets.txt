@@ -28297,3 +28297,4 @@ EL4CTEO/blender-skills skills/blender-hair-grooming
 EL4CTEO/blender-skills skills/blender-stylized-npr
 EL4CTEO/blender-skills skills/blender-video-editing
 heygen-com/hyperframes docs
+petergyang/video-explainer skills/video-explainer
