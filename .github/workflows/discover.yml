@@ -13,7 +13,7 @@ name: discover
 # schedule below is a backstop for when it stops.
 on:
   schedule:
-    - cron: "37 * * * *"
+    - cron: "37 4 * * *"
   workflow_dispatch:
     inputs:
       days:
@@ -21,7 +21,7 @@ on:
         default: "3"
       observer_minutes:
         description: Public scans completed in the last this many minutes
-        default: "30"
+        default: "90"
 
 permissions: {}
 

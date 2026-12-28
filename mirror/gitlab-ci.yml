@@ -2,7 +2,7 @@
 # Configured in GitLab: Settings → CI/CD → General pipelines →
 # CI/CD configuration file = mirror/gitlab-ci.yml. See README "Mirrors".
 #
-# 1. `mirror` job (6-hourly schedule, or web trigger without WORKRR_PATH):
+# 1. `mirror` job (daily schedule, or web trigger without WORKRR_PATH):
 #    Witnesses https://github.com/workrr-trust/ledger.git (fast-forward only)
 #    and verifies Rekor checkpoint consistency on GitLab's infrastructure.
 # 2. `workrr-resolve` → `workrr-test` → `workrr-certify` (when WORKRR_PATH is set):
@@ -26,14 +26,14 @@ variables:
 
 mirror:
   stage: mirror
-  image: golang:1.25
+  image: golang:1.25-alpine
   rules:
     - if: ($CI_PIPELINE_SOURCE == "schedule" || $CI_PIPELINE_SOURCE == "web") && $WORKRR_PATH == ""
   variables:
     GIT_DEPTH: "0"
     UPSTREAM: https://github.com/workrr-trust/ledger.git
   script:
-    - apt-get update -qq && apt-get install -y -qq jq openssh-client >/dev/null
+    - apk add --no-cache -q git jq openssh-client
     - git fetch --quiet --tags "$UPSTREAM" main
     - upstream=$(git rev-parse FETCH_HEAD)
     - |

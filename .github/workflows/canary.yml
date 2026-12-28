@@ -8,14 +8,14 @@
 #    verifiers must REJECT it. A verifier that passes everything is as broken as one
 #    that passes nothing.
 # 2. Staleness. Each watcher must have reported recently:
-#      monitor (Rekor checkpoint)      success in the last 150 min
-#      Rekor checkpoint                 a new one recorded in the last 150 min
-#      clock Worker dispatches          a dispatched monitor run in the last 150 min
-#      identity-watch (CT log)          success in the last 150 min
-#      CT log tree head                 a verified tree head no older than 150 min
-#      CT scan position                 fewer than 20,000 new entries unread at that head
-#      GitLab mirror                    head commit no older than 12 h
-#      GitLab witness pipeline          success in the last 12 h
+#      monitor (Rekor checkpoint)      success in the last 840 min (14 h)
+#      Rekor checkpoint                 a new one recorded in the last 840 min (14 h)
+#      clock Worker dispatches          a dispatched monitor run in the last 840 min (14 h)
+#      identity-watch (CT log)          success in the last 840 min (14 h)
+#      CT log tree head                 a verified tree head no older than 840 min (14 h)
+#      CT scan position                 fewer than 120,000 new entries unread at that head
+#      GitLab mirror (warning only)     head commit no older than 36 h
+#      GitLab witness (warning only)    success in the last 36 h
 #      ingest (new records)             a certificate or finding committed in the last 48 h
 # 3. Trust policy. trust-api.workrr.ai/v1/policy must name the newest certify release
 #    (scan.yml at its tag) within 2 h of the release. Verifiers prefer that online policy
@@ -27,7 +27,7 @@ name: canary
 
 on:
   schedule:
-    - cron: "41 * * * *"
+    - cron: "41 5 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -135,33 +135,43 @@ jobs:
           last_run() { # <workflow file> [event]
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?status=success&per_page=1${2:+&event=$2}" --jq '.workflow_runs[0].created_at // empty'
           }
-          check "monitor (Rekor checkpoint)" "$(last_run monitor.yml)" 150
+          check "monitor (Rekor checkpoint)" "$(last_run monitor.yml)" 840
           # And its checkpoint must be moving: the log grows all the time (from 2026-12-11 to
           # 2026-12-17 monitor passed on a shard Rekor had closed).
-          check "Rekor checkpoint" "$(tail -1 "$(ls checkpoints/rekor.sigstore.dev/history/*.txt | tail -1)" | cut -d' ' -f1)" 150
-          check "clock Worker dispatch" "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // empty')" 150
-          check "identity-watch (CT log)" "$(last_run identity-watch.yml)" 150
+          check "Rekor checkpoint" "$(tail -1 "$(ls checkpoints/rekor.sigstore.dev/history/*.txt | tail -1)" | cut -d' ' -f1)" 840
+          check "clock Worker dispatch" "$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // empty')" 840
+          check "identity-watch (CT log)" "$(last_run identity-watch.yml)" 840
           # A green run isn't enough: the position must be moving (from 2026-11-17 to
           # 2026-12-17 identity-watch passed while it read nothing).
           ct=checkpoints/ctfe.sigstore.dev-2022
-          check "CT log tree head" "$(jq -r '.timestamp / 1000 | floor | todate' "$ct/ct-monitor.json")" 150
+          check "CT log tree head" "$(jq -r '.timestamp / 1000 | floor | todate' "$ct/ct-monitor.json")" 840
           unread=$(( $(jq -r .tree_size "$ct/ct-monitor.json") - $(jq -r .next "$ct/scan.json") ))
-          if [ "$unread" -ge 20000 ]; then note "STALE CT scan position: $unread new entries unread (limit 20000)"; else echo "ok    CT scan position: $unread new entries unread"; fi
+          if [ "$unread" -ge 120000 ]; then note "STALE CT scan position: $unread new entries unread (limit 120000)"; else echo "ok    CT scan position: $unread new entries unread"; fi
           echo "      CT gaps: $(jq '[.gaps[] | .[1] - .[0]] | add // 0' "$ct/scan.json") older entries still to read"
-          # GitLab rate-limits shared runner addresses (HTTP 429). Retry with backoff; if
-          # the API still can't be read, say so without failing: an unreadable API isn't a
-          # stale copy, and the clock checks the copy every 5 minutes.
-          remote() { # <label> <url> <jq filter> <max minutes>
-            local body
-            if body=$(curl -fsS --retry 4 --retry-all-errors --retry-delay 15 --max-time 30 "$2"); then
-              check "$1" "$(jq -r "$3" <<<"$body")" "$4"
-            else
+          # GitLab free tier has a 400 min/month CI cap and rate-limits shared runners.
+          # Check as non-fatal warnings against the daily schedule (36 h) so GitLab
+          # quota exhaustion or 429s never fail the canary.
+          warn_remote() { # <label> <url> <jq filter> <max minutes>
+            local body ts age
+            if ! body=$(curl -fsS --retry 4 --retry-all-errors --retry-delay 15 --max-time 30 "$2"); then
               echo "::warning::$1: API unavailable, not checked this run"
+              return
+            fi
+            ts=$(jq -r "$3" <<<"$body")
+            if [ -z "$ts" ] || [ "$ts" = "null" ]; then
+              echo "::warning::$1: no record found"
+              return
+            fi
+            age=$(( ($(date -u +%s) - $(date -u -d "$ts" +%s)) / 60 ))
+            if [ "$age" -gt "$4" ]; then
+              echo "::warning::STALE $1: last at $ts ($age min ago, limit $4)"
+            else
+              echo "ok    $1: $ts ($age min ago)"
             fi
           }
           gl=https://gitlab.com/api/v4/projects/workrr-trust%2Fledger
-          remote "GitLab mirror head" "$gl/repository/branches/main" .commit.committed_date 720
-          remote "GitLab witness pipeline" "$gl/pipelines?status=success&per_page=1" '.[0].updated_at // empty' 720
+          warn_remote "GitLab mirror head" "$gl/repository/branches/main" .commit.committed_date 2160
+          warn_remote "GitLab witness pipeline" "$gl/pipelines?status=success&per_page=1" '.[0].updated_at // empty' 2160
           check "ingest (new records)" "$(gh api "repos/$GITHUB_REPOSITORY/commits?path=certificates&per_page=1" --jq '.[0].commit.committer.date // empty')" 2880
           exit $fail
       - name: Check the served trust policy names the newest certify release

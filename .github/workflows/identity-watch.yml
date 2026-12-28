@@ -29,7 +29,7 @@ name: identity-watch
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "7 5 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -159,7 +159,7 @@ jobs:
           done
           echo "out=$out" >>"$GITHUB_OUTPUT"
           set +e
-          "$RUNNER_TEMP/idcheck" -state "$SCAN" -to "$TO" -budget 8m -rps 10 -tags "$RUNNER_TEMP/tags.txt" \
+          "$RUNNER_TEMP/idcheck" -state "$SCAN" -to "$TO" -budget 12m -rps 10 -tags "$RUNNER_TEMP/tags.txt" \
             -ct "$CT_URL" -out "$out" | tee "$RUNNER_TEMP/idcheck.txt"
           status=${PIPESTATUS[0]}
           set -e
